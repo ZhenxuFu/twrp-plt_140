@@ -156,6 +156,30 @@ jobs:
       working-directory: ${{ steps.pwd.outputs.workspace-folder }}
       continue-on-error: true
 
+    - name: Patch TWRP 14.1 build issues
+      run: |
+        set -e
+        # 1) libtar/recovery: stale AIDL '-ndk_platform' module names (TWRP Gerrit 8742)
+        sed -i 's/-ndk_platform/-ndk/g' bootable/recovery/libtar/Android.mk bootable/recovery/Android.mk
+        grep -n "ndk_platform" bootable/recovery/libtar/Android.mk bootable/recovery/Android.mk || true
+        # 2) twrp_ramdisk post-install copies task_profiles.json but never depends on it
+        python3 - <<'PY'
+        import re, sys
+        p = 'bootable/recovery/prebuilt/Android.mk'
+        s = open(p).read()
+        if 'task_profiles.json' not in s:
+            pat = re.compile(r"(\s+vendor_hwservice_contexts\n)(\n\s*include \$\(BUILD_PHONY_PACKAGE\))", re.S)
+            s2, n = pat.subn(r"\1    task_profiles.json\n\2", s, count=1)
+            if n == 1:
+                open(p, 'w').write(s2)
+                print('patched task_profiles.json dependency')
+            else:
+                print('WARN: task_profiles.json patch target not found', file=sys.stderr)
+        else:
+            print('task_profiles.json already referenced, skip')
+        PY
+      working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+
     - name: Set Swap Space
       uses: pierotofy/set-swap-space@master
       with:
