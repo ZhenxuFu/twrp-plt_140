@@ -132,7 +132,23 @@ jobs:
 
     - name: Clone device tree
       run: |
-        git clone "$DEVICE_TREE_URL" -b "$DEVICE_TREE_BRANCH" "./$DEVICE_PATH"
+        set -e
+        rm -rf /tmp/devicetree
+        git clone --depth 1 "$DEVICE_TREE_URL" -b "$DEVICE_TREE_BRANCH" /tmp/devicetree
+        mkdir -p "$(dirname "$DEVICE_PATH")"
+        rm -rf "$DEVICE_PATH"
+        if [ -d "/tmp/devicetree/$DEVICE_PATH" ]; then
+          # 仓库结构是 device/oppo/PLT140/...：拷出对应子目录，避免嵌套
+          cp -r "/tmp/devicetree/$DEVICE_PATH" "$DEVICE_PATH"
+          if [ ! -f "$DEVICE_PATH/prebuilt/kernel" ] && ls /tmp/devicetree/parts/kernel.part.* >/dev/null 2>&1; then
+            mkdir -p "$DEVICE_PATH/prebuilt"
+            cat /tmp/devicetree/parts/kernel.part.* > "$DEVICE_PATH/prebuilt/kernel"
+            chmod +x "$DEVICE_PATH/prebuilt/kernel"
+          fi
+        else
+          cp -r /tmp/devicetree/. "$DEVICE_PATH"
+        fi
+        ls -la "$DEVICE_PATH" "$DEVICE_PATH/prebuilt" || true
       working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
     - name: Clone common tree
